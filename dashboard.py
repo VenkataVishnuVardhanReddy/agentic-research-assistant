@@ -19,9 +19,10 @@ if st.button("Research"):
                 st.success("Research Complete!")
                 
                 # Show routing metadata
-                search_term = final_state.get('search_query', 'N/A')
+                search_terms = final_state.get('search_queries', ['N/A'])
+                search_display = ", ".join(search_terms) if isinstance(search_terms, list) else search_terms
                 source_used = final_state.get('source', 'N/A')
-                st.info(f"🔍 **Agent's Internal Search Query:** `{search_term}` (Routed to: `{source_used}`)")
+                st.info(f"🔍 **Agent's Internal Search Query:** `{search_display}` (Routed to: `{source_used}`)")
                 
                 # Answer
                 st.markdown("### Answer")
@@ -43,21 +44,22 @@ if st.button("Research"):
                     relevancy = ragas["answer_relevancy"]
 
                     with col1:
-                        color_f = "green" if faithfulness >= 0.7 else ("orange" if faithfulness >= 0.4 else "red")
                         st.metric(
                             label="🔒 Faithfulness",
-                            value=f"{faithfulness:.3f}",
+                            value=f"{faithfulness:.3f}" if faithfulness == faithfulness and faithfulness is not None else "N/A",
                             help="How grounded is the answer in the retrieved documents? (1.0 = perfect)"
                         )
-                        st.progress(faithfulness)
+                        valid_f = faithfulness if faithfulness == faithfulness and faithfulness is not None and 0.0 <= faithfulness <= 1.0 else 0.0
+                        st.progress(valid_f)
 
                     with col2:
                         st.metric(
                             label="🎯 Answer Relevancy",
-                            value=f"{relevancy:.3f}",
+                            value=f"{relevancy:.3f}" if relevancy == relevancy and relevancy is not None else "N/A",
                             help="How relevant is the answer to the original question? (1.0 = perfect)"
                         )
-                        st.progress(relevancy)
+                        valid_r = relevancy if relevancy == relevancy and relevancy is not None and 0.0 <= relevancy <= 1.0 else 0.0
+                        st.progress(valid_r)
 
                     if ragas.get("note"):
                         st.caption(f"ℹ️ {ragas['note']}")
