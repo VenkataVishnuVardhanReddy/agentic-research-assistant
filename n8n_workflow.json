@@ -1,0 +1,184 @@
+{
+  "name": "Agentic Research Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "research-trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "agentic-research-trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/research",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ question: $json.body.question }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "2",
+      "name": "Call Research API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition1",
+              "leftValue": "={{ $json.answer }}",
+              "rightValue": "I could not find relevant sources",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3",
+      "name": "Answer Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "webhookUri": "YOUR_SLACK_WEBHOOK_URL_HERE",
+        "text": "🔬 *Research Complete!*\n\n*Question:* {{ $('Webhook Trigger').item.json.body.question }}\n\n*Source Used:* {{ $('Call Research API').item.json.source_used }} ({{ $('Call Research API').item.json.documents_retrieved }} documents)\n\n*Answer:*\n{{ $('Call Research API').item.json.answer }}",
+        "otherOptions": {}
+      },
+      "id": "4",
+      "name": "Send to Slack — Success",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "webhookUri": "YOUR_SLACK_WEBHOOK_URL_HERE",
+        "text": "⚠️ *Research Failed*\n\n*Question:* {{ $('Webhook Trigger').item.json.body.question }}\n\nThe agent could not find relevant sources for this question. Please try rephrasing.",
+        "otherOptions": {}
+      },
+      "id": "5",
+      "name": "Send to Slack — No Results",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [960, 420]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ok', question: $('Webhook Trigger').item.json.body.question, answer: $('Call Research API').item.json.answer, source: $('Call Research API').item.json.source_used }) }}",
+        "options": {}
+      },
+      "id": "6",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1200, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Call Research API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Research API": {
+      "main": [
+        [
+          {
+            "node": "Answer Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Found?": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack — Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send to Slack — No Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Slack — Success": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Slack — No Results": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["RAG", "Research", "Slack", "AI"],
+  "triggerCount": 1,
+  "updatedAt": "2026-05-18T00:00:00.000Z",
+  "versionId": "1"
+}
