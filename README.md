@@ -39,7 +39,7 @@ User Question
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/your-username/agentic-research-assistant.git
+git clone https://github.com/VenkataVishnuVardhanReddy/agentic-research-assistant.git
 cd agentic-research-assistant
 ```
 
