@@ -230,11 +230,11 @@ def evaluate_answer(state: AgentState):
         from ragas.metrics import faithfulness, answer_relevancy
         from datasets import Dataset
         from langchain_groq import ChatGroq
-        from langchain_community.embeddings import HuggingFaceEmbeddings
+        from langchain_community.embeddings import FastEmbedEmbeddings
 
         # RAGAS will use Groq (free) and local embeddings (free)
         ragas_llm = ChatGroq(model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"), temperature=0)
-        ragas_embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+        ragas_embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
 
         contexts = [doc.page_content for doc in documents]
         dataset = Dataset.from_dict({
