@@ -215,6 +215,22 @@ def check_relevance(state: AgentState):
     return "generate"
 
 # ── FIX 2: RAGAS Evaluation node ──────────────────────────────────────────────
+# Small FastEmbed wrapper for RAGAS. RAGAS logs `embeddings.model` as text, and LangChain's
+# FastEmbedEmbeddings stores a model object there, which makes RAGAS fail. This keeps the name as text.
+from langchain_core.embeddings import Embeddings
+
+class FastEmbedForRagas(Embeddings):
+    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5"):
+        from fastembed import TextEmbedding
+        self._encoder = TextEmbedding(model_name=model_name)
+        self.model = model_name
+
+    def embed_documents(self, texts):
+        return [vector.tolist() for vector in self._encoder.embed(list(texts))]
+
+    def embed_query(self, text):
+        return self.embed_documents([text])[0]
+
 def evaluate_answer(state: AgentState):
     """Compute RAGAS faithfulness and answer_relevancy scores for the final answer."""
     question = state["question"]
@@ -230,11 +246,10 @@ def evaluate_answer(state: AgentState):
         from ragas.metrics import faithfulness, answer_relevancy
         from datasets import Dataset
         from langchain_groq import ChatGroq
-        from langchain_community.embeddings import FastEmbedEmbeddings
 
         # RAGAS will use Groq (free) and local embeddings (free)
         ragas_llm = ChatGroq(model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"), temperature=0)
-        ragas_embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
+        ragas_embeddings = FastEmbedForRagas("BAAI/bge-small-en-v1.5")
 
         contexts = [doc.page_content for doc in documents]
         dataset = Dataset.from_dict({
