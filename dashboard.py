@@ -4,7 +4,7 @@ from agent import app as agent_app
 st.set_page_config(page_title="Agentic Research Assistant", layout="wide")
 
 st.title("📚 Agentic Research Assistant")
-st.markdown("Powered by LangGraph, LangChain, and Groq (Llama 3.1)")
+st.markdown("Powered by LangGraph, LangChain, and Groq (gpt-oss-20b)")
 
 query = st.text_input("Enter your research question:")
 
