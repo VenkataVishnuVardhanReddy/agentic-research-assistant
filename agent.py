@@ -21,7 +21,7 @@ class AgentState(TypedDict):
     ragas_scores: Optional[dict]
 
 # LLM Setup
-llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0)
+llm = ChatGroq(model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"), temperature=0)
 
 # Fix Wikipedia library issue where it defaults to HTTP and lacks a User-Agent
 import requests
@@ -203,7 +203,7 @@ def evaluate_answer(state: AgentState):
         from langchain_community.embeddings import HuggingFaceEmbeddings
 
         # RAGAS will use Groq (free) and local embeddings (free)
-        ragas_llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0)
+        ragas_llm = ChatGroq(model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"), temperature=0)
         ragas_embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
         contexts = [doc.page_content for doc in documents]
