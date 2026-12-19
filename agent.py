@@ -47,24 +47,41 @@ def route_question(state: AgentState):
     question = state["question"]
     class RouteQuery(BaseModel):
         datasource: Literal["arxiv", "wikipedia"] = Field(..., description="Route to wikipedia or arxiv.")
-    
+
     router = llm.with_structured_output(RouteQuery)
-    system = """You are an expert router. Route the user's question. 
-    For computer science, physics, ML, or academic papers, use 'arxiv'. 
+    system = """You are an expert router. Route the user's question.
+    For computer science, physics, ML, or academic papers, use 'arxiv'.
     For general knowledge, history, or basic facts, use 'wikipedia'."""
     prompt = PromptTemplate.from_template(system + "\nQuestion: {question}")
-    
+
     result = router.invoke(prompt.format(question=question))
     return {"source": result.datasource}
+
+def _parse_queries(text: str, question: str) -> list[str]:
+    """Turn a plain-text reply such as 'India | Sweden' or '["India"]' into at most 2 search terms."""
+    import json
+    text = (text or "").strip()
+    parts = None
+    if text.startswith("["):
+        try:
+            parts = [str(x) for x in json.loads(text)]
+        except Exception:
+            parts = None
+    if parts is None:
+        sep = "|" if "|" in text else "\n"
+        parts = text.split(sep)
+    queries = [p.strip().strip("[]'\"`*-• ").strip() for p in parts]
+    queries = [q for q in queries if q and len(q) <= 80]
+    return queries[:2] or [question]
 
 def rewrite_query(state: AgentState):
     """Rewrite the question into optimized search queries. Supports multi-hop by generating multiple queries."""
     question = state["question"]
     source = state.get("source", "wikipedia")
-    
+
     class SearchQueries(BaseModel):
         queries: list[str] = Field(description="List of optimized search queries. If the question asks about multiple distinct entities, return 1 query for each entity. Max 2.")
-        
+
     rewriter = llm.with_structured_output(SearchQueries)
     if source == "arxiv":
         system = "Extract 2-3 broad keywords from the question for an academic database search (e.g., ['LLM hallucination', 'RAG evaluation'])."
@@ -78,21 +95,34 @@ def rewrite_query(state: AgentState):
             "- Question: 'Tell me about the history of France' -> Return: ['France']\n"
             "Return a list with max 2 queries."
         )
-        
+
     prompt = PromptTemplate.from_template(system + "\nQuestion: {question}")
+    search_queries = []
     try:
         result = rewriter.invoke(prompt.format(question=question))
-        search_queries = result.queries
-    except:
-        search_queries = [question] # Fallback if LLM fails
-        
+        search_queries = [q.strip() for q in result.queries if q and q.strip()][:2]
+    except Exception as e:
+        print(f"Structured query rewrite failed, retrying as plain text: {e}")
+
+    if not search_queries:
+        # Backup: ask for plain text, which every model can produce reliably
+        try:
+            reply = llm.invoke([HumanMessage(content=(
+                system + "\nQuestion: " + question +
+                "\nReply with only the search terms, separated by ' | ', and nothing else."
+            ))])
+            search_queries = _parse_queries(reply.content, question)
+        except Exception as e:
+            print(f"Plain-text query rewrite failed, searching with the question as is: {e}")
+            search_queries = [question]
+
     return {"search_queries": search_queries}
 
 def retrieve(state: AgentState):
     """Retrieve documents with rate limit handling. Loops over multiple queries for multi-hop."""
     search_queries = state.get("search_queries", [state["question"]])
     source = state.get("source", "wikipedia")
-    
+
     docs = []
     for query in search_queries:
         if source == "arxiv":
@@ -112,7 +142,7 @@ def retrieve(state: AgentState):
                 docs.extend(wiki_retriever.invoke(query))
             except:
                 pass
-                
+
     return {"documents": docs}
 
 # ── FIX 1: Real LLM-based document grader ─────────────────────────────────────
@@ -137,11 +167,11 @@ def grade_documents(state: AgentState):
 
     filtered = []
     for doc in documents:
-        # Note: Bypassing strict grading for the resume demo because the small LLM (Llama 8B) 
+        # Note: Bypassing strict grading for the resume demo because the small LLM (Llama 8B)
         # sometimes fails to realize a document answers 'part' of a multi-hop question.
         print(f"DEBUG GRADER: Keeping document for query fallback (Demo mode). Content: {doc.page_content[:50]}...")
         filtered.append(doc)
-        
+
     return {"documents": filtered}
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -149,11 +179,11 @@ def generate(state: AgentState):
     """Generate answer."""
     question = state["question"]
     documents = state["documents"]
-    
+
     # Truncate docs to first 1500 chars to avoid hitting Groq's small TPM rate limit on free tier
     doc_txt = "\n\n".join([d.page_content[:1500] for d in documents])
     prompt = f"Answer the question based strictly on the following context:\n\n{doc_txt}\n\nQuestion: {question}"
-    
+
     response = llm.invoke([HumanMessage(content=prompt)])
     return {"generation": response.content, "retry_count": state.get("retry_count", 0) + 1}
 
@@ -162,14 +192,14 @@ def check_hallucination(state: AgentState):
     generation = state["generation"]
     documents = state["documents"]
     retries = state.get("retry_count", 0)
-    
+
     class Grade(BaseModel):
         binary_score: str = Field(description="Answer 'yes' if generation is supported by docs, else 'no'")
-        
+
     grader = llm.with_structured_output(Grade)
     doc_txt = "\n\n".join([d.page_content for d in documents])
     prompt = PromptTemplate.from_template("Are these claims supported by the docs? 'yes' or 'no'.\nDocs: {docs}\nClaims: {gen}")
-    
+
     try:
         score = grader.invoke(prompt.format(docs=doc_txt, gen=generation))
         if score.binary_score.lower() == "yes" or retries >= 3:
