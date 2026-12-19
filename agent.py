@@ -243,6 +243,7 @@ def evaluate_answer(state: AgentState):
             "contexts": [contexts],
         })
 
+        answer_relevancy.strictness = 1  # Groq allows only one completion per request
         result = evaluate(
             dataset,
             metrics=[faithfulness, answer_relevancy],
